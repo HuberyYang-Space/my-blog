@@ -75,6 +75,20 @@ onUnmounted(() => timers.forEach(id => clearTimeout(id)))
       >#{{ label }}</a>
     </nav>
 
+    <section class="prose mt-8" aria-labelledby="project-inquiries">
+      <h2 id="project-inquiries">
+        接单范围：
+      </h2>
+      <ul>
+        <li>网站和小工具修复</li>
+        <li>API 和第三方服务对接</li>
+        <li>脚本开发和流程自动化</li>
+        <li>表格和数据整理</li>
+        <li>软件测试</li>
+        <li>技术文档编写</li>
+      </ul>
+    </section>
+
     <div class="prose mb-1 mt-8 text-sm text-text-mute">
       合作请联系
     </div>
