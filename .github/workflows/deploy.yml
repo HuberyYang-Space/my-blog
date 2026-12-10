@@ -43,7 +43,7 @@ jobs:
       - uses: pnpm/setup@v2
         with:
           version: 11.15.1
-          runtime: node@24
+          runtime: node@lts
           cache: true
           install: false
 
@@ -129,7 +129,7 @@ jobs:
       - uses: pnpm/setup@v2
         with:
           version: 11.15.1
-          runtime: node@24
+          runtime: node@lts
           cache: true
           install: false
 
