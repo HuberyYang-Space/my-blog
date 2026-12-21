@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advanceState, buildBaiduRequest, buildIndexNowRequest, classifyBaidu, classifyIndexNow, createSubmissionPlan, initializeEngineState, validateState } from '../scripts/lib/search-submission'
+import { advanceState, baiduDiagnostic, buildBaiduRequest, buildIndexNowRequest, classifyBaidu, classifyIndexNow, createSubmissionPlan, initializeEngineState, validateState } from '../scripts/lib/search-submission'
 
 const origin = 'https://example.com:91'
 const a = `${origin}/posts/a`
@@ -71,5 +71,18 @@ describe('请求与业务响应', () => {
     expect(classifyIndexNow(202, [a])).toEqual({ accepted: [], pending: [a], failed: [] })
     for (const status of [400, 403, 422, 429, 500])
       expect(classifyIndexNow(status, [a]).failed).toEqual([a])
+  })
+})
+
+describe('百度诊断只允许输出预设信息', () => {
+  it('区分配额、鉴权与网络故障', () => {
+    expect(baiduDiagnostic(400, { error: 400, message: 'over quota' })).toEqual({ code: 400, reason: 'over quota' })
+    expect(baiduDiagnostic(401, { error: 401, message: 'token is not valid' }).reason).toBe('token is not valid')
+    expect(baiduDiagnostic(0, null).reason).toBe('网络请求失败')
+  })
+  it('不输出未知响应、请求地址和错误字段中的敏感内容', () => {
+    const response = { error: 'secret', message: 'over quota?token=secret' }
+    expect(baiduDiagnostic(400, response)).toEqual({ code: undefined, reason: '未知错误' })
+    expect(baiduDiagnostic(200, null).reason).toBe('响应格式异常')
   })
 })

@@ -102,6 +102,16 @@ export function classifyIndexNow(status: number, urls: string[]): SubmissionResu
   return { accepted: status === 200 ? urls : [], pending: status === 202 ? urls : [], failed: [200, 202].includes(status) ? [] : urls }
 }
 
+// 只返回已知的固定文案，远端错误消息可能包含完整的带密钥请求地址。
+export function baiduDiagnostic(status: number, value: unknown) {
+  const data = (value && typeof value === 'object' ? value : {}) as Record<string, unknown>
+  const code = typeof data.error === 'number' && Number.isInteger(data.error) && data.error >= 100 && data.error <= 599 ? data.error : undefined
+  const known = ['over quota', 'token is not valid', 'site error', 'site init fail', 'empty content', 'only 2000 urls are allowed once', 'internal error, please try later']
+  const message = typeof data.message === 'string' ? data.message.trim().toLowerCase() : ''
+  const reason = known.find(item => item === message) ?? (status === 0 ? '网络请求失败' : status === 200 ? '响应格式异常' : '未知错误')
+  return { code, reason }
+}
+
 export function classifyBaidu(status: number, value: unknown, urls: string[]): SubmissionResult {
   const failure = { accepted: [], pending: [], failed: urls }
   if (status !== 200 || !value || typeof value !== 'object')

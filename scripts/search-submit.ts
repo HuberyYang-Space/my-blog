@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { SITE } from '../app/config.ts'
 import { validateSnapshot } from './lib/search-snapshot.ts'
-import { advanceState, buildBaiduRequest, buildIndexNowRequest, classifyBaidu, classifyIndexNow, createSubmissionPlan, initializeEngineState, validateState } from './lib/search-submission.ts'
+import { advanceState, baiduDiagnostic, buildBaiduRequest, buildIndexNowRequest, classifyBaidu, classifyIndexNow, createSubmissionPlan, initializeEngineState, validateState } from './lib/search-submission.ts'
 
 async function send(request: SubmissionRequest): Promise<{ status: number, body: unknown }> {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -118,6 +118,11 @@ async function main(): Promise<void> {
           const batch = urls.slice(offset, offset + 10000)
           const response = await send(requestFor(batch))
           const result: SubmissionResult = engine === 'baidu' ? classifyBaidu(response.status, response.body, batch) : classifyIndexNow(response.status, batch)
+          if (engine === 'baidu') {
+            const { code, reason } = baiduDiagnostic(response.status, response.body)
+            const outcome = result.remaining === undefined ? reason : result.failed.length ? '部分拒绝' : '成功'
+            summary.push(`baidu: 请求 ${batch.length} 条，HTTP ${response.status}，业务码 ${code ?? '-'}，${outcome}`)
+          }
           current = advanceState(current!, snapshot, result)
           accepted += result.accepted.length
           pending += result.pending.length
