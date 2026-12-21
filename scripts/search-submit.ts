@@ -1,12 +1,13 @@
-import type { SearchEngine, SearchSubmissionState, SubmissionRequest, SubmissionResult } from './lib/search-submission.ts'
+import type { EngineState, SearchEngine, SearchSubmissionState, SubmissionRequest } from './lib/search-submission.ts'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { SITE } from '../app/config.ts'
+import { runBaiduQueue } from './lib/baidu-queue.ts'
 import { validateSnapshot } from './lib/search-snapshot.ts'
-import { advanceState, baiduDiagnostic, buildBaiduRequest, buildIndexNowRequest, classifyBaidu, classifyIndexNow, createSubmissionPlan, initializeEngineState, validateState } from './lib/search-submission.ts'
+import { advanceState, buildBaiduRequest, buildIndexNowRequest, classifyIndexNow, createSubmissionPlan, initializeEngineState, validateState } from './lib/search-submission.ts'
 
 async function send(request: SubmissionRequest): Promise<{ status: number, body: unknown }> {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -74,7 +75,7 @@ async function main(): Promise<void> {
   for (const engine of engines) {
     const flag = process.env[engine === 'baidu' ? 'BAIDU_SUBMISSION_ENABLED' : 'INDEXNOW_SUBMISSION_ENABLED']
     if (flag && flag !== 'true' && flag !== 'false') {
-      summary.push(`${engine}: 启用开关无效`)
+      summary.push(`${engine}: 🔴 启用开关无效`)
       failed = true
       continue
     }
@@ -85,6 +86,11 @@ async function main(): Promise<void> {
     enabledCount++
     let current = state.engines[engine]
     const output = join(values.output!, engine)
+    const save = async (next: EngineState) => {
+      current = next
+      await mkdir(output, { recursive: true })
+      await writeFile(join(output, 'state.json'), `${JSON.stringify({ version: 1, origin: state.origin, engines: { [engine]: next } }, null, 2)}\n`)
+    }
     try {
       // 初始化不发送 URL，但仍核对配置，避免留下无法使用的基线。
       const requestFor = (urls: string[]) => engine === 'baidu'
@@ -94,10 +100,12 @@ async function main(): Promise<void> {
         throw new Error('HTTP 开关无效')
       requestFor([])
       if (values.mode === 'initialize') {
-        current = initializeEngineState(snapshot)
+        await save(initializeEngineState(snapshot))
         summary.push(`${engine}: 基线已初始化（未发送历史 URL）`)
       }
       else {
+        if (!current)
+          throw new Error('提交基线缺失')
         const plan = createSubmissionPlan(snapshot, current)
         const urls = values.mode === 'backfill-baidu' ? Object.keys(snapshot.pages).sort() : plan.upsert
         if (engine === 'indexnow')
@@ -107,47 +115,42 @@ async function main(): Promise<void> {
           await writeFile(join(output, 'removed.txt'), `${plan.remove.join('\n')}\n`)
           summary.push(`baidu: ${plan.remove.length} 条移除项需在平台死链工具处理，清单见 artifact`)
         }
-        current = advanceState(current!, snapshot, { accepted: [], pending: urls, failed: [] })
-        await mkdir(output, { recursive: true })
-        await writeFile(join(output, 'state.json'), `${JSON.stringify({ version: 1, origin: state.origin, engines: { [engine]: current } }, null, 2)}\n`)
+        if (engine === 'baidu') {
+          const result = await runBaiduQueue({
+            urls,
+            state: current,
+            snapshot,
+            now: new Date(),
+            send: batch => send(requestFor(batch)),
+            save,
+          })
+          summary.push(...result.summary)
+          failed ||= result.failed
+          continue
+        }
+        await save(advanceState(current, snapshot, { accepted: [], pending: urls, failed: [] }))
         let accepted = 0
         let pending = 0
         let rejected = 0
-        let remaining: number | undefined
         for (let offset = 0; offset < urls.length; offset += 10000) {
           const batch = urls.slice(offset, offset + 10000)
           const response = await send(requestFor(batch))
-          const result: SubmissionResult = engine === 'baidu' ? classifyBaidu(response.status, response.body, batch) : classifyIndexNow(response.status, batch)
-          if (engine === 'baidu') {
-            const { code, reason } = baiduDiagnostic(response.status, response.body)
-            const outcome = result.remaining === undefined ? reason : result.failed.length ? '部分拒绝' : '成功'
-            summary.push(`baidu: 请求 ${batch.length} 条，HTTP ${response.status}，业务码 ${code ?? '-'}，${outcome}`)
-          }
-          current = advanceState(current!, snapshot, result)
+          const result = classifyIndexNow(response.status, batch)
+          await save(advanceState(current, snapshot, result))
           accepted += result.accepted.length
           pending += result.pending.length
           rejected += result.failed.length
-          remaining = result.remaining
-          // 每批落盘，后续请求或进程失败也保留已确认部分。
-          await mkdir(output, { recursive: true })
-          await writeFile(join(output, 'state.json'), `${JSON.stringify({ version: 1, origin: state.origin, engines: { [engine]: current } }, null, 2)}\n`)
-          if (engine === 'baidu' && remaining === 0 && offset + batch.length < urls.length) {
-            rejected += urls.length - offset - batch.length
-            break
-          }
         }
-        summary.push(`${engine}: 已接收 ${accepted}，待验证 ${pending}，失败或未发送 ${rejected}${remaining === undefined ? '' : `，剩余额度 ${remaining}`}`)
+        summary.push(`${engine}: 已接收 ${accepted}，待验证 ${pending}，失败或未发送 ${rejected}`)
         if (pending || rejected)
           failed = true
       }
     }
     catch {
-      summary.push(`${engine}: 配置、基线或请求处理失败；未确认项保留，下次可重试`)
+      summary.push(`${engine}: 🔴 配置、基线或请求处理失败，未确认项保留，下次可重试`)
       failed = true
-    }
-    if (current) {
-      await mkdir(output, { recursive: true })
-      await writeFile(join(output, 'state.json'), `${JSON.stringify({ version: 1, origin: state.origin, engines: { [engine]: current } }, null, 2)}\n`)
+      if (current)
+        await save(current)
     }
   }
   if (!enabledCount && !values['allow-disabled']) {

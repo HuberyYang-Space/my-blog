@@ -19,7 +19,8 @@ export function chooseArtifact(artifacts: SearchArtifact[], runs: SearchRun[], p
     const match = new RegExp(`^${prefix}-(\\d+)-(\\d+)$`).exec(artifact.name)
     const run = runs.find(run => run.id === artifact.workflow_run.id)
     if (!match || !run || Number(match[1]) !== run.id || Number(match[2]) > run.run_attempt
-      || run.workflow_id !== workflowId || run.head_branch !== 'main' || !['push', 'workflow_dispatch'].includes(run.event)) {
+      || run.workflow_id !== workflowId || run.head_branch !== 'main' || (!['push', 'workflow_dispatch'].includes(run.event)
+        && !(prefix === 'search-state-baidu' && run.event === 'schedule'))) {
       return false
     }
     return run.id === currentRun

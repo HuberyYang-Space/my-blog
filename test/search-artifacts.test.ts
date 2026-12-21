@@ -27,3 +27,10 @@ it('部署快照可读取当前 attempt；重跑搜索 job 可读取上次成功
   expect(chooseArtifact([snapshot], [{ ...active, run_attempt: 2 }], 'search-snapshot', 2, 10, 2)).toEqual(snapshot)
   expect(chooseArtifact([artifact], [active], 'search-state-baidu', 2, 10, 1)).toBeUndefined()
 })
+
+it('定时任务只能提供百度状态，不能覆盖部署快照和 IndexNow 状态', () => {
+  const scheduled = { ...run, event: 'schedule' }
+  expect(chooseArtifact([artifact], [scheduled], 'search-state-baidu', 2, 20, 1)).toEqual(artifact)
+  for (const prefix of ['search-state-indexnow', 'search-snapshot'])
+    expect(chooseArtifact([{ ...artifact, name: `${prefix}-10-1` }], [scheduled], prefix, 2, 20, 1)).toBeUndefined()
+})

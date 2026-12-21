@@ -3,6 +3,7 @@ import { assertPageUrl } from './search-snapshot.ts'
 
 export type SearchEngine = 'baidu' | 'indexnow'
 export interface EngineState {
+  exhaustedOn?: string
   baseline: Record<string, string>
   pending: Record<string, string | null>
 }
@@ -33,7 +34,7 @@ export function createSubmissionPlan(snapshot: SearchSnapshot, state?: EngineSta
 }
 
 export function advanceState(state: EngineState, snapshot: SearchSnapshot, result: SubmissionResult): EngineState {
-  const next = { baseline: { ...state.baseline }, pending: { ...state.pending } }
+  const next = { ...state, baseline: { ...state.baseline }, pending: { ...state.pending } }
   for (const url of result.accepted) {
     if (Object.hasOwn(snapshot.pages, url))
       next.baseline[url] = snapshot.pages[url]!
@@ -55,6 +56,8 @@ export function validateState(value: unknown, origin: string): SearchSubmissionS
   for (const [engine, state] of Object.entries(data.engines)) {
     if (!['baidu', 'indexnow'].includes(engine) || !state || typeof state !== 'object')
       throw new Error('平台状态无效')
+    if (state.exhaustedOn !== undefined && (engine !== 'baidu' || typeof state.exhaustedOn !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(state.exhaustedOn)))
+      throw new Error('百度额度日期无效')
     for (const field of ['baseline', 'pending'] as const) {
       if (!state[field] || typeof state[field] !== 'object' || Array.isArray(state[field]))
         throw new Error('平台基线或待确认表无效')

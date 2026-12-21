@@ -1,6 +1,9 @@
 name: Deploy
 
 on:
+  schedule:
+    # 北京时间 13:17 给上午发文留出额度，剩余额度用于补推。
+    - cron: '17 5 * * *'
   push:
     branches:
       - main
@@ -22,10 +25,11 @@ permissions:
   actions: read
 
 # 不取消进行中的部署:取消可能落在远端脚本删旧、移新之间,留下一个不完整的站点。
-# 连续两次 push 时后一次排队等前一次跑完,代价只是多等一轮。
+# 补推与发布串行，避免定时任务替换排队中的发布，或两个任务写回不同的队列。
 concurrency:
   group: deploy-my-blog
   cancel-in-progress: false
+  queue: max
 
 jobs:
   deploy:
@@ -114,6 +118,7 @@ jobs:
     if: >-
       always() && github.ref == 'refs/heads/main' &&
       (needs.deploy.result == 'success' ||
+       (github.event_name == 'schedule' && vars.BAIDU_SUBMISSION_ENABLED == 'true') ||
        (github.event_name == 'workflow_dispatch' &&
         contains(fromJSON('["initialize-search","submit-search","backfill-baidu"]'), inputs.operation)))
     runs-on: ubuntu-latest
@@ -121,8 +126,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       BAIDU_SUBMISSION_ENABLED: ${{ vars.BAIDU_SUBMISSION_ENABLED }}
       INDEXNOW_SUBMISSION_ENABLED: ${{ vars.INDEXNOW_SUBMISSION_ENABLED }}
-      SEARCH_OPERATION: ${{ inputs.operation || 'deploy' }}
-      SEARCH_ENGINE: ${{ inputs.engine || 'all' }}
+      SEARCH_OPERATION: ${{ github.event_name == 'schedule' && 'submit-search' || inputs.operation || 'deploy' }}
+      SEARCH_ENGINE: ${{ github.event_name == 'schedule' && 'baidu' || inputs.engine || 'all' }}
     steps:
       - uses: actions/checkout@v7
 
@@ -180,7 +185,7 @@ jobs:
         if: always()
         run: |
           if [ -f .search/results/summary.txt ]; then
-            cat .search/results/summary.txt >> "$GITHUB_STEP_SUMMARY"
+            sed 's/^/- /' .search/results/summary.txt >> "$GITHUB_STEP_SUMMARY"
           else
             echo '搜索通知未执行，请查看产物恢复或配置步骤。' >> "$GITHUB_STEP_SUMMARY"
           fi
