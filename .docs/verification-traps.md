@@ -1,23 +1,20 @@
 # 验证时会骗人的东西
 
-> 改完去浏览器里看效果之前读;改完 markdown 页面却没变化时读。
+> 浏览器验证前、Markdown 改后页面不更新、开发环境文章页全 404 或修改测试守卫时读。
 
 共同的形状是:**你观测到的现象可能根本不是当前代码的现象**。观测工具给出的假结论比
 没有结论更危险 —— 它会让人写出一整段自信但从未被走到的代码。
 
 ## markdown 编辑不会热更新
 
-- **`@nuxt/content` 3.15.2(当前最新版)在自定义 collection 下,dev 模式改
-  [`content/blog/`](../content/blog/) 下的 `*.md` 不会触发页面更新**,需要手动重启
-  `pnpm dev` 才能看到最新内容。这是上游未解决的问题
-  ([nuxt/content#3512](https://github.com/nuxt/content/issues/3512)),不是本项目配置错误。
+- 本仓库锁定的 `@nuxt/content` 3.15.2 下，改 [文章源文件](../content/blog/) 曾出现页面不更新，
+  重启 `pnpm dev` 后可见新内容。上游案例见 [nuxt/content#3512](https://github.com/nuxt/content/issues/3512)。
 - 现象具体是:Vite 能侦测到文件变化(日志打出 `Vite server hmr N files`),但内容库
   `.data/content/contents.sqlite` 不会重新写入 —— 文件改了,数据库时间戳却停在旧值,
   页面自然拿不到新内容。**日志"看起来在动"不代表内容真的更新了**,判断要看数据库或页面
   实际内容,不能只看有没有 HMR 日志。
-- 已实测过的 workaround 均**无效**:升级到最新版(已是最新)、加
-  `experimental: { watcher: 'chokidar' }`。项目当前不在
-  [`nuxt.config.ts`](../nuxt.config.ts) 里保留这个配置项,没有理由留一段不起作用的代码。
+- 当时加 `experimental: { watcher: 'chokidar' }` 未恢复更新，因此
+  [`nuxt.config.ts`](../nuxt.config.ts) 省略该配置。升级 Content 后按数据库时间戳与实际页面重新核验。
 - 目前的应对方式就是手动重启:改完 markdown,`Ctrl+C` 杀掉 `pnpm dev` 再重新跑一次。
   接受这个成本,不为它引入额外的自动重启脚本。
 
@@ -83,3 +80,44 @@
   在那之前,现象与"状态收口写漏了"完全一致。
 
 **不要为此要求把标签页切到前台**。拿不到就换判据,或者留给人肉眼确认。
+
+## 守门机制与验证分工
+
+本项目遇到的故障有同一个形状:**构建成功、页面照常渲染、只是某块东西凭空消失**
+(渲染器找不到 Chrome 就静默禁用;MDC 组件名撞 HTML 标签就被当原生元素渲染;
+配置文件放错目录就被忽略)。因此层层都要守。
+
+**代码离开本机前**,husky 钩子:`pre-commit` 跑 lint-staged、`commit-msg` 跑 commitlint、
+`pre-push` 跑 typecheck + 单测。
+
+**代码进仓库后**,GitHub Actions([`.github/workflows/deploy.yml`](../.github/workflows/deploy.yml)):
+push 到 `main` 时依次跑 lint(全量 —— `lint-staged` 只查改动文件,这里补上全量)/ typecheck /
+test / build(`build` 内含 `verify-build.ts` 产物断言),全部通过才会部署到生产服务器。
+它是独立于本机环境的第二道关,专挡"绕开本机钩子"的路径(网页端改文件、`--no-verify`、直接 push)。
+这条工作流的失败会阻断该次部署。分支合入权限以仓库的分支保护设置为准。
+
+**代码本身**分两层守:
+
+| 层 | 位置 | 守什么 | 怎么跑 |
+| :--- | :--- | :--- | :--- |
+| 逻辑单测与源码守卫 | [`test/`](../test/) | 排序、分组、找相邻、转义、slug 推导、`SITE.url` 格式、搜索匹配与摘要分段(含中文不漏搜回归)、徽章解析(顺序稳定、draft 注入、未知 key 抛错)、标签含 URL 保留字符抛错、新文章 frontmatter 的标题加引号、模板里没有裸的页内锚点、RSS 全文的组件转换与地址绝对化 | `pnpm test` |
+| 产物断言 | [`scripts/verify-build.ts`](../scripts/verify-build.ts) | og 图存在、图片存在、草稿未外泄、MDC 组件真的渲染了、无未解析的 `::语法` 残留、`ProsePre` 覆写生效、`PostNav` 接线、徽章真的渲染了、搜索索引存在且每条锚点在页面上真实可达、首页 `<h1>` 里的标题文字仍在、文章正文非空且标题来自 frontmatter、离开博客的链接都带 `target="_blank"`、首页与标签页的 payload 不带正文、favicon 声明的类型与文件一致、RSS 逐篇含全文且无未转换组件与站内相对地址 | 构建期自动跑;`pnpm verify:build` 单独跑 |
+
+- **两层守卫常常管的不是同一件事,别以为有一层就够**。典型例子是徽章:产物断言查 HTML 里徽章
+  有没有渲染出来,而 `.post-badge-<tone>` 的 **CSS 规则**在不在它查不到 —— 删掉那条规则,
+  HTML 一个字都不变,只是徽章变成一段没有底色的裸小字,那一层得由单测读源码来守。
+  完整说明见 [`.docs/badges.md`](badges.md)。
+
+- **空 markdown 照样会产出一个完整页面**。标题退化成 slug 的词首大写版
+  (`hero-liquid-text` → `Hero Liquid Text`)、日期落到 1970-01-01、正文一片空白,
+  而逐篇核对里每一项都不触发 —— 没有组件可查、没有代码块可查、没有徽章可查,
+  那个空壳还会被算进"N 篇文章逐页核对"的计数,读起来像是核对过了。
+  产物断言因此单独查两项:正文非空、页面标题来自 frontmatter。
+  这条踩过一次:一条改 frontmatter 的命令把 18 KB 草稿清成 0 字节,
+  而 lint / typecheck / 单测 / 构建 / 产物断言**全部绿灯**,是肉眼看产物内容才发现的。
+
+- **对实际会发布的产物做断言**。渲染结果有静默失败风险时，用构建生成的文件验证对应行为。
+- **产物断言必须逐篇核对,不能全站汇总**。汇总会让单页失效被其他页面掩盖(某篇代码块渲染坏了,
+  只要别的文章还正常就查不出来)。这条检查最初写成了汇总,靠"故意弄坏一页"的演练才暴露。
+- 新增守卫按全局规则对声称能拦住的每种回退分别做变异验证，恢复后重跑检查。
+- 校验逻辑放外部文件而非内联进 [`nuxt.config.ts`](../nuxt.config.ts):那样能单独跑,修完不必重新构建一遍才能验证。

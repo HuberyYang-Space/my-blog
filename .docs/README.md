@@ -1,18 +1,16 @@
 # .docs/
 
-叙述性文档的索引。约束性内容(现役禁令、跨文件的隐式契约、踩过的坑及其理由)在
-[`AGENTS.md`](../AGENTS.md),每轮会话常驻;这里的东西按需读。
-
-判据是时态:写不成「现在要/不要做什么」的句子,就放这里。布局是怎么定下来的见
-[`agent-doc-layout.md`](agent-doc-layout.md)。
+本索引记录排查过程、失败案例、选型理由和实现细节的阅读入口。
+现役约束和简短理由在 [AGENTS.md](../AGENTS.md)。分工见 [协作文档布局](agent-doc-layout.md)。
 
 | 文档 | 什么时候读 |
 | :--- | :--- |
 | [`stack-decisions.md`](stack-decisions.md) | 想换掉或新增一个依赖时 |
 | [`nuxt-ui-evaluation.md`](nuxt-ui-evaluation.md) | 想引入 UI 组件库时 |
-| [`directory-layout.md`](directory-layout.md) | 新增文件不确定放哪时 |
+| [`directory-layout.md`](directory-layout.md) | 新增文件，或改取数、页面结构、MDC 组件和配置前 |
 | [`pnpm-and-hooks.md`](pnpm-and-hooks.md) | 提交钩子报错、要改 pnpm 配置或升级 pnpm 时 |
-| [`verification-traps.md`](verification-traps.md) | 改完去浏览器验证之前;改完 markdown 页面却没变时;dev 里文章页突然全部 404 时 |
+| [`verification-traps.md`](verification-traps.md) | 浏览器验证前、Markdown 不更新或开发环境文章页全 404 时，以及新增测试或产物断言前 |
+| [样式与写作](style-and-authoring.md) | 改样式、链接、背景，或写文章、加插图前 |
 | [`hero-title.md`](hero-title.md) | 改首页标题特效之前 |
 | [`badges.md`](badges.md) | 改徽章之前 |
 | [`search.md`](search.md) | 改搜索之前 |
