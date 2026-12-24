@@ -12,6 +12,7 @@ scripts/
 ├── verify-build.ts      # 产物断言(构建钩子调用 + pnpm verify:build 单独跑)
 └── lib/                 # slugify.ts / post-template.ts,供 new-post 与单测共用
                          # (new-post 顶层有副作用,不能直接 import)
+public/pwa-b00/          # 安装清单、金眼猫站标和 iOS 启动图，入口见 scripts/lib/pwa.ts
 public/images/           # 正文插图(见 AGENTS.md「图片约定」)
 shared/utils/            # app 与 server 双向自动导入(草稿过滤真源放这里)
 server/
@@ -39,6 +40,12 @@ app/
                          #   clipboard.ts、error-copy.ts、animation.ts、
                          #   ambient-glow.ts(首页氛围光轨迹)
 ```
+
+## 安装资源
+
+[站点头部](../nuxt.config.ts)统一注入[安装声明](../scripts/lib/pwa.ts)。名称和主题色来自[安装清单](../public/pwa-b00/manifest.json)，入口和作用域均为根路径。图标来自 Hubery 的金眼猫定稿，透明 SVG、根目录 ICO、Apple 180 和两组普通与可裁切 PNG 直接使用原件。
+
+启动图按 20 组屏幕逻辑尺寸和像素比分别输出横竖屏。用 Sharp 以 `72 × 像素比` 的边长渲染透明 SVG，居中合成到清单背景色的画布上，按 PNG 压缩等级 9 输出，单图不超过 100 KiB。桌面贴纸独立保留，无需参与合成。
 
 ## `app/mdc.config.ts` 不能放仓库根
 

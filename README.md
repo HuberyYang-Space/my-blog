@@ -21,6 +21,12 @@
 | 测试 | [Vitest](https://vitest.dev) 纯函数单测 + 自写产物断言脚本 |
 | 规范 | ESLint([@antfu/eslint-config](https://github.com/antfu/eslint-config))+ commitlint + husky |
 
+## 添加到主屏幕
+
+从首页或文章页安装「Hubery 博客」后，点桌面图标会在独立窗口打开首页。阅读需要联网，站点不注册 Service Worker。
+
+[安装清单](public/pwa-b00/manifest.json)和 [iOS 启动图声明](scripts/lib/pwa.ts)共用金眼猫博客 B00 定稿。浏览器使用透明铅笔方标，桌面使用贴纸版。更新定稿时连同清单一起更换资源目录，并同步根目录的 ICO。
+
 ## 环境要求
 
 - Node.js >= 22.12.0

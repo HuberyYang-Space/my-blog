@@ -1,5 +1,6 @@
 import process from 'node:process'
 import { SITE } from './app/config'
+import { pwaLinks, pwaMeta } from './scripts/lib/pwa'
 import { prepareSearchBuild, readSearchBuildOptions } from './scripts/lib/search-build'
 import { buildVerificationMeta } from './shared/utils/seo'
 
@@ -64,10 +65,10 @@ export default defineNuxtConfig({
 
   app: {
     head: {
-      meta: buildVerificationMeta(searchBuildOptions.verification),
+      meta: [...buildVerificationMeta(searchBuildOptions.verification), ...pwaMeta],
       htmlAttrs: { lang: SITE.locale },
       link: [
-        { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' },
+        ...pwaLinks,
         { rel: 'alternate', type: 'application/rss+xml', title: SITE.title, href: '/rss.xml' },
       ],
       script: [{ innerHTML: themeInitScript, tagPriority: 'critical' }],
