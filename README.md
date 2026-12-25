@@ -21,6 +21,8 @@
 | 测试 | [Vitest](https://vitest.dev) 纯函数单测 + 自写产物断言脚本 |
 | 规范 | ESLint([@antfu/eslint-config](https://github.com/antfu/eslint-config))+ commitlint + husky |
 
+[关于页](app/pages/about.vue)的作品链接使用本地站标，站名与正文同字号，图标和站名一起换行。更换站标见[样式约定](.docs/style-and-authoring.md#关于页作品链接)。
+
 ## 添加到主屏幕
 
 从首页或文章页安装「Hubery 博客」后，点桌面图标会在独立窗口打开首页。阅读需要联网，站点不注册 Service Worker。

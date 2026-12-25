@@ -1,18 +1,6 @@
 <script setup lang="ts">
 import { SITE } from '~/config'
 
-const works = [
-  { href: 'https://react.huberyyang.site/', label: '主页' },
-  { href: 'https://ai.huberyyang.site/', label: 'AI周报' },
-  { href: 'https://books.huberyyang.site/', label: '书架' },
-  { href: 'https://flex.huberyyang.site/', label: 'flex游乐场' },
-  { href: 'https://jsequals.huberyyang.site/', label: 'equals-demo' },
-  { href: 'https://fitness.huberyyang.site/', label: '健身管理' },
-  { href: 'https://music.huberyyang.site/', label: '音乐' },
-  { href: 'https://forest.huberyyang.site/', label: '前端森林' },
-  { href: 'https://projects.huberyyang.site/day01', label: '50practice-Vue3版本' },
-]
-
 // href 缺省表示这一项没有可跳转的目标(微信号只能复制),渲染成点击复制的按钮
 // 而不是 href="javascript:void(0)" 的假链接 —— 假链接会被读屏软件播报成"链接"、
 // 键盘 Tab 停上去按回车却什么都不发生,将来加 CSP 也会被 script-src 拦掉。
@@ -58,22 +46,12 @@ onUnmounted(() => timers.forEach(id => clearTimeout(id)))
       <!--
         框架名链接的颜色走 .highlighter 的 --tint 参数（见 assets/css/links.css 的 --tint 一节），
         每家取各自品牌色；Next.js 的标识是纯黑白，直接用 --c-text；AI 不是产品，
-        没有官网可指，保持纯文本。这里是一句行内散文而非同构列表，刻意不像下方
-        works / contacts 那样抽成数组——拆成 v-for 加分隔符只会更难读。
+        没有官网可指，保持纯文本。自我介绍保留完整语句，便于直接编辑文字和分隔符。
       -->
       <p>你好，我是<a class="highlighter" href="https://github.com/Hub-yang" target="_blank" rel="noreferrer">{{ SITE.author }}</a>，前端工程师，开源爱好者，对 <a class="highlighter [--tint:var(--c-brand-vue)]" href="https://vuejs.org/" target="_blank" rel="noreferrer">Vue</a> / <a class="highlighter [--tint:var(--c-brand-react)]" href="https://react.dev/" target="_blank" rel="noreferrer">React</a> / <a class="highlighter [--tint:var(--c-brand-nuxt)]" href="https://nuxt.com/" target="_blank" rel="noreferrer">Nuxt</a> / <a class="highlighter [--tint:var(--c-text)]" href="https://nextjs.org/" target="_blank" rel="noreferrer">Next</a> / AI 感兴趣，定期更新内容，欢迎订阅。</p>
     </section>
 
-    <nav aria-label="作品链接" class="mt-6 flex flex-wrap gap-x-3 gap-y-1.5 text-sm text-text-mute font-mono">
-      <a
-        v-for="{ href, label } in works"
-        :key="href"
-        class="highlighter"
-        :href="href"
-        target="_blank"
-        rel="noreferrer"
-      >#{{ label }}</a>
-    </nav>
+    <AboutWorks />
 
     <section class="prose mt-8" aria-labelledby="project-inquiries">
       <h2 id="project-inquiries">

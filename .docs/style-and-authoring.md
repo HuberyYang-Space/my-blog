@@ -48,6 +48,12 @@
 - **不要留没有定义的类名**。`class="copy-contact"` 这种"看起来像钩子、实际零样式"的名字会误导下一个人
   去找它的定义。要么给它写样式,要么删掉。
 
+## 关于页作品链接
+
+[作品链接组件](../app/components/AboutWorks.vue)的 `works` 按显示顺序维护地址、站名和[站标组件](../app/components/WorkLogo/)。站标内联为装饰性 SVG，链接名称由可见文字提供。每个链接整体换行，底纹只覆盖站名。触控时点击区域至少 44px 高。
+
+金眼猫取自工作室品牌库对应站点的 `sites/<站点>/favicon.svg`。替换时保留 `viewBox`，移除固定尺寸与标题，给各图层的眼睛加 `work-eye`。鼠标移入或键盘聚焦时眨眼一次，减少动态效果时保留文字反馈。50practice 使用该项目的 `public/logo.svg`，来源和许可见[图标声明](../public/material-icons-license.txt)。
+
 ## 图片约定
 
 - 正文插图放 [`public/images/`](../public/images/),markdown 里用站内绝对路径引用(`/images/x.webp`)。
