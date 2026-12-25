@@ -64,24 +64,8 @@ const works = [
   transform-origin: 50% 80%;
 }
 
-/* 只为站名画线和底纹，整个图文链接都能触发反馈。 */
-.work-link .highlighter {
-  --c-marker-ratio: 17%;
-  --work-underline: color-mix(in srgb, currentColor 44%, transparent);
-
-  border-color: var(--work-underline);
-  transition:
-    background-size 180ms ease,
-    border-color 180ms ease;
-}
-
 .work-link:is(:hover, :focus-visible, :active) {
   color: var(--c-primary);
-}
-
-.work-link:is(:hover, :focus-visible, :active) .highlighter {
-  background-size: 100% 58%;
-  border-color: currentColor;
 }
 
 .work-link:focus-visible {
@@ -127,7 +111,6 @@ const works = [
     color: inherit;
 
     .highlighter {
-      border-color: var(--work-underline);
       background-size: 100% 0%;
     }
 

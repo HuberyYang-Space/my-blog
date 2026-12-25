@@ -125,9 +125,10 @@
   box-decoration-break: clone;
 }
 
-/* 键盘聚焦与鼠标悬停给同等反馈,不让键盘用户只拿到一个通用焦点环 */
+/* 图文链接把 .highlighter 放在站名上，悬停图标或聚焦外层链接时也高亮站名。 */
 .highlighter:hover,
 .highlighter:focus-visible,
+a:is(:hover, :focus-visible, :active) > .highlighter,
 .prose a:not([class]):not([data-footnote-ref]):hover,
 .prose a:not([class]):not([data-footnote-ref]):focus-visible {
   background-size: 100% 100%;
