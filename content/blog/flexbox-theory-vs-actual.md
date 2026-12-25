@@ -16,7 +16,7 @@ draft: false
 理论一栏是 58.7px，浏览器量出来是 120px。右边两块溢出了容器，12px 的间隔还在。
 ::
 
-图来自我做的 Flexbox 演示站 todo-flex。这一个画面里，我故意留下了两种答案。想跟着算的，可以直接[打开图里这组参数](https://huberyyang-space.github.io/todo-flex/?v=1&c=flex.row.nowrap.fs.stretch.normal.12.12.200.320&i=0-1-auto-0-auto-120-1-0,0-1-auto-0-auto-120-1-0,0-1-auto-0-auto-120-1-0)，点中一个盒子，切到“推导过程”。
+图来自我做的 Flexbox 演示站 todo-flex。这一个画面里，我故意留下了两种答案。想跟着算的，可以直接[打开图里这组参数](https://flex.huberyyang.site/?v=1&c=flex.row.nowrap.fs.stretch.normal.12.12.200.320&i=0-1-auto-0-auto-120-1-0,0-1-auto-0-auto-120-1-0,0-1-auto-0-auto-120-1-0)，点中一个盒子，切到“推导过程”。
 
 ## 「少算的那一步」
 
@@ -101,4 +101,4 @@ draft: false
 
 在我测的随机换行场景里，只按 basis 分行，大约四成和浏览器不同。行里的成员已经换了，再拿两行的剩余空间互相对，怎么解释都是错的。我让叠加层和诊断跟着浏览器的实际分行走，再用盒子的位置核对。这样表里才说得清，究竟是谁缩不下去，又把旁边哪个盒子挤走了。
 
-回到开头那张图，如果明细表只写着三个 120px，我大概会盯着 `flex-shrink: 1` 再查半天。有了旁边那列 58.7px，就知道该去翻最小宽度了。[todo-flex](https://huberyyang-space.github.io/todo-flex/) 会把你调好的布局记在地址栏里。下次碰到一行怎么也分不匀的盒子，可以直接把那一行发给同事，两个人对着同一组数看。[项目源码](https://github.com/HuberyYang-Space/todo-flex)
+回到开头那张图，如果明细表只写着三个 120px，我大概会盯着 `flex-shrink: 1` 再查半天。有了旁边那列 58.7px，就知道该去翻最小宽度了。[todo-flex](https://flex.huberyyang.site/) 会把你调好的布局记在地址栏里。下次碰到一行怎么也分不匀的盒子，可以直接把那一行发给同事，两个人对着同一组数看。[项目源码](https://github.com/HuberyYang-Space/todo-flex)

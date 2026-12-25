@@ -5,7 +5,7 @@ const works = [
   { href: 'https://react.huberyyang.site/', label: '主页' },
   { href: 'https://ai.huberyyang.site/', label: 'AI周报' },
   { href: 'https://books.huberyyang.site/', label: '书架' },
-  { href: 'https://huberyyang-space.github.io/todo-flex/', label: 'flex游乐场' },
+  { href: 'https://flex.huberyyang.site/', label: 'flex游乐场' },
   { href: 'https://jsequals.huberyyang.site/', label: 'equals-demo' },
   { href: 'https://fitness.huberyyang.site/', label: '健身管理' },
   { href: 'https://music.huberyyang.site/', label: '音乐' },
