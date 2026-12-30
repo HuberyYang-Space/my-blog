@@ -50,7 +50,7 @@ Nuxt 4 + Nuxt Content 3 的静态 Markdown 博客。全局约定见 `~/.codex/AG
 
 ## 图片约定
 
-图片放 `public/images/`，Markdown 用站内绝对路径，提交前压缩，尺寸见 [插图指南](README.md#插图)。禁用图片优化模块，Nitro 预渲染的 `extractLinks` 只扫描 `href`，漏生成的 `src` 或 `srcset` 会导致线上裂图。
+图片放 `public/images/`，Markdown 用站内绝对路径，提交前压缩，尺寸见 [插图指南](README.zh-CN.md#插图)。禁用图片优化模块，Nitro 预渲染的 `extractLinks` 只扫描 `href`，漏生成的 `src` 或 `srcset` 会导致线上裂图。
 
 ## 守门机制
 

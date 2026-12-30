@@ -57,7 +57,7 @@
 ## 图片约定
 
 - 正文插图放 [`public/images/`](../public/images/),markdown 里用站内绝对路径引用(`/images/x.webp`)。
-- **图片在提交进仓库前就要压缩和定尺寸**。正文宽度及 WebP 建议见 [插图指南](../README.md#插图)。
+- **图片在提交进仓库前就要压缩和定尺寸**。正文宽度及 WebP 建议见 [插图指南](../README.zh-CN.md#插图)。
 - **刻意不接图片优化模块**。那类模块靠构建期生成各尺寸落盘,而 Nitro 的预渲染爬虫只从 `href`
   属性发现链接(`extractLinks` 里 `if (!node.attributes?.href) return`),`<img src>` 与 `srcset`
   完全不在扫描范围 —— HTML 里的地址指向从未生成的文件,构建照样成功,只有线上访问才发现图裂了。
