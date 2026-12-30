@@ -83,7 +83,7 @@ pnpm preview
 
 `pnpm verify:build` 可单独重跑[产物检查](scripts/verify-build.ts)，排查图片缺失、草稿误入订阅、组件与代码块渲染问题。还要检查 `robots.txt`、`sitemap.xml`、`rss.xml`、`404.html` 和 `_og/s/`。
 
-[部署工作流](.github/workflows/deploy.yml)会检查发布分支的推送。搜索引擎通知需独立配置。执行 `pnpm search:submit` 或 `pnpm search:restore` 前先查看[接入说明](.docs/seo.md)。
+[CI](.github/workflows/ci.yml) 只验证推送和拉取请求，站点发布已暂停。[搜索通知](.github/workflows/deploy.yml) 继续读取上次发布的快照，按原计划运行，也可手动触发。执行 `pnpm search:submit` 或 `pnpm search:restore` 前先查看[接入说明](.docs/seo.md)。
 
 ## 内容使用
 
