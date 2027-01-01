@@ -83,7 +83,7 @@ pnpm preview
 
 `pnpm verify:build` repeats the [output checks](scripts/verify-build.ts) for missing images, draft leakage, component rendering and code blocks. Check `robots.txt`, `sitemap.xml`, `rss.xml`, `404.html` and `_og/s/` in the output.
 
-[CI](.github/workflows/ci.yml) checks pushes and pull requests. Publishing is paused. The [search workflow](.github/workflows/deploy.yml) uses the last published snapshot and runs on a schedule or by request. Read the [SEO notes](.docs/seo.md) before using `pnpm search:submit` or `pnpm search:restore`.
+[GitHub Actions](.github/workflows/deploy.yml) checks pushes and pull requests. Changes to the site publish from `main` after the checks pass. Documentation edits skip deployment. Search notifications run on schedule or by request and use the last published snapshot. Read the [SEO notes](.docs/seo.md) before using `pnpm search:submit` or `pnpm search:restore`.
 
 ## Reuse
 

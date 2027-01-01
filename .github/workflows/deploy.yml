@@ -1,6 +1,8 @@
-name: Search notifications
+name: Studio blog
 
 on:
+  push:
+  pull_request:
   schedule:
     # 北京时间 13:17 给上午发文留出额度，剩余额度用于补推。
     - cron: '17 5 * * *'
@@ -19,16 +21,18 @@ on:
 
 permissions:
   contents: read
-  actions: read
 
-# 保留原工作流身份与串行队列，继续读取上次已发布版本的搜索快照。
+# 主分支部署和原搜索任务共用一个队列，其他检查独立运行。
 concurrency:
-  group: deploy-my-blog
+  group: ${{ github.ref == 'refs/heads/main' && 'deploy-my-blog' || format('blog-check-{0}', github.run_id) }}
   cancel-in-progress: false
   queue: max
 
 jobs:
   search:
+    permissions:
+      contents: read
+      actions: read
     if: >-
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'schedule' && vars.BAIDU_SUBMISSION_ENABLED == 'true') ||
@@ -61,6 +65,11 @@ jobs:
           args=(--snapshot --engine "$SEARCH_ENGINE")
           if [ "$SEARCH_OPERATION" = initialize-search ]; then args+=(--initialize); fi
           pnpm search:restore "${args[@]}"
+          python3 -B .github/scripts/check-search-base.py
+
+      - name: Verify published pages before search submission
+        timeout-minutes: 5
+        run: node --experimental-strip-types .github/scripts/check-search-pages.mjs
 
       - name: Notify search engines
         env:
@@ -105,3 +114,239 @@ jobs:
           else
             echo '搜索通知未执行，请查看产物恢复或配置步骤。' >> "$GITHUB_STEP_SUMMARY"
           fi
+
+  classify:
+    if: github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'none')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      kind: ${{ steps.policy.outputs.kind }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
+      - id: policy
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          kind=$(python3 -B .github/scripts/classify_changes.py "$BASE" "$GITHUB_SHA")
+          case "$kind" in app|docs|review) ;; *) exit 1 ;; esac
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+
+  verify:
+    needs: classify
+    outputs:
+      digest: ${{ steps.package.outputs.digest }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.13.0
+          package-manager-cache: false
+      - run: npm install --global pnpm@11.15.1
+      - name: Install CJK fonts for OG image rendering
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fonts-noto-cjk
+          fc-cache -f
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Install Playwright Chromium for OG image rendering
+        run: pnpm exec playwright-core install --with-deps chromium
+        # nuxt-og-image 的 Browser 渲染器用 playwright-core 启动浏览器,在 CI 这种
+        # 没有系统 Chrome 可复用的环境下会退回按需下载 Playwright 自己管理的 Chromium,
+        # 但这个下载在预渲染请求触发时才发起、不在构建主流程里等待完成,曾实测直接
+        # 导致 og:image 渲染 500。显式提前装好,避免这个时序问题。
+
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: node --experimental-strip-types .github/scripts/verify-search-pages.mjs
+      - run: pnpm build
+        env:
+          BAIDU_SITE_VERIFICATION: ${{ vars.BAIDU_SITE_VERIFICATION }}
+          GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
+          BING_SITE_VERIFICATION: ${{ vars.BING_SITE_VERIFICATION }}
+      - name: Check the static package
+        id: package
+        run: |
+          python3 -B .github/scripts/pack_site.py .output/public site.zip blog initial.zip
+          python3 -B .github/scripts/check-search-base.py stamp
+          echo "digest=$(sha256sum site.zip initial.zip snapshot.json | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: upload
+        if: >-
+          github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+          github.run_attempt == '1' && !github.event.forced && !github.event.created && !github.event.deleted &&
+          (needs.classify.outputs.kind == 'app' ||
+           (needs.classify.outputs.kind == 'review' && github.event.before == '4b22a503cf5c3606e33579a55a283f629887b743'))
+        with:
+          name: blog-${{ github.sha }}-${{ github.run_id }}
+          path: |
+            site.zip
+            initial.zip
+            snapshot.json
+          if-no-files-found: error
+          retention-days: 1
+
+  studio-verify:
+    outputs:
+      mode: ${{ steps.gate.outputs.mode }}
+    if: always() && (github.event_name == 'push' || github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.operation == 'none'))
+    needs: [classify, verify]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Validate required checks
+        id: gate
+        shell: bash
+        env:
+          CLASSIFY: ${{ needs.classify.result }}
+          VERIFY: ${{ needs.verify.result }}
+          KIND: ${{ needs.classify.outputs.kind }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+          REVIEWED: ${{ vars.STUDIO_REVIEWED_PAIR }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          ATTEMPT: ${{ github.run_attempt }}
+          FORCED: ${{ toJSON(github.event.forced) }}
+          CREATED: ${{ toJSON(github.event.created) }}
+          DELETED: ${{ toJSON(github.event.deleted) }}
+        run: |
+          set -euo pipefail
+          [[ "$CLASSIFY" == success && "$VERIFY" == success ]] || exit 1
+          case "$KIND" in
+            docs|app) ;;
+            review)
+              if [[ "$EVENT" == pull_request ]]; then
+                [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]] || exit 1
+                [[ "$REVIEWED" == "$BASE:$HEAD_SHA" ]] || exit 1
+              fi ;;
+            *) exit 1 ;;
+          esac
+          mode=skip
+          if [[ "$EVENT" == push && "$REF" == refs/heads/main && "$ATTEMPT" == 1 &&
+                "$FORCED" == false && "$CREATED" == false && "$DELETED" == false ]]; then
+            if [[ "$BASE" == 4b22a503cf5c3606e33579a55a283f629887b743 && "$KIND" != docs ]]; then
+              # 首次接入只核验同版制品，分类结果无法覆盖此限制。
+              mode=verify
+            elif [[ "$KIND" == app ]]; then
+              mode=apply
+            fi
+          fi
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+
+  release:
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.run_attempt == '1' &&
+      (needs.studio-verify.outputs.mode == 'apply' || needs.studio-verify.outputs.mode == 'verify')
+    needs: [studio-verify, verify]
+    environment: production
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: production-blog
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          artifact-ids: ${{ needs.verify.outputs.artifact }}
+          merge-multiple: true
+      - name: Verify or publish the exact checked package
+        id: send
+        shell: bash
+        env:
+          MODE: ${{ needs.studio-verify.outputs.mode }}
+          PARENT: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.verify.outputs.digest }}
+          HOST: ${{ secrets.STUDIO_SSH_HOST }}
+          KEY: ${{ secrets.STUDIO_SSH_PRIVATE_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STUDIO_SSH_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          umask 077
+          private=$KEY
+          known=$KNOWN_HOSTS
+          host=$HOST
+          access=$GH_TOKEN
+          unset KEY KNOWN_HOSTS HOST GH_TOKEN
+          [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 1
+          [[ "$GITHUB_REPOSITORY" == HuberyYang-Studio/my-blog && "$MODE" =~ ^(apply|verify)$ ]] || exit 1
+          [[ "$PARENT" =~ ^[a-f0-9]{40}$ && "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ && "$GITHUB_RUN_NUMBER" =~ ^[1-9][0-9]*$ ]] || exit 1
+          [[ "$DIGEST" =~ ^[a-f0-9]{64}$ && -f site.zip && ! -L site.zip && -f initial.zip && ! -L initial.zip && -f snapshot.json && ! -L snapshot.json && $(sha256sum site.zip initial.zip snapshot.json | sha256sum | cut -d' ' -f1) == "$DIGEST" ]] || exit 1
+          [[ "$host" =~ ^[0-9.]+$ && -n "$private" && "$known" == "$host ssh-ed25519 "* ]] || exit 1
+          check_main() {
+            local current
+            current=$(GH_TOKEN=$access gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+            [[ "$current" == "$GITHUB_SHA" ]] || { echo 'main 已更新，停止旧任务'; exit 1; }
+          }
+          check_main
+          temp=$(mktemp -d)
+          pid=
+          cleanup() {
+            if [[ -n "$pid" ]]; then
+              kill "$pid" 2>/dev/null || true
+              wait "$pid" 2>/dev/null || true
+            fi
+            rm -f -- "$temp/known_hosts" "$temp/agent"
+            rmdir -- "$temp"
+          }
+          trap cleanup EXIT
+          trap 'exit 1' HUP INT TERM
+          printf '%s\n' "$known" > "$temp/known_hosts"
+          export SSH_AUTH_SOCK="$temp/agent"
+          ssh-agent -D -a "$SSH_AUTH_SOCK" >/dev/null 2>&1 &
+          pid=$!
+          for _ in {1..100}; do
+            if [[ -S "$SSH_AUTH_SOCK" ]]; then break; fi
+            sleep 0.05
+          done
+          [[ -S "$SSH_AUTH_SOCK" ]] || exit 1
+          printf '%s\n' "$private" | ssh-add -t 300 - 2>/dev/null
+          unset private known
+          remote=(ssh -C -T -o ServerAliveInterval=15 -o ServerAliveCountMax=4 -F /dev/null -o BatchMode=yes -o IdentityFile=none -o PreferredAuthentications=publickey
+                  -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$temp/known_hosts" -o GlobalKnownHostsFile=/dev/null
+                  -o HostKeyAlgorithms=ssh-ed25519 -o PubkeyAcceptedAlgorithms=rsa-sha2-512,rsa-sha2-256
+                  -o UpdateHostKeys=no -o ClearAllForwardings=yes -o ForwardAgent=no -o ConnectTimeout=15 "studio-blog@$host")
+          state=$("${remote[@]}" 'studio-v1 blog status' </dev/null)
+          [[ "$state" =~ ^CURRENT\ ([a-f0-9]{40})$ ]] || exit 1
+          base=${BASH_REMATCH[1]}
+          check_main
+          packet=site.zip
+          operation=$MODE
+          if [[ "$base" == 30441222c9f282603caf7eefb58a6d546e2beaac ]]; then
+            operation=seed-$MODE
+            packet=initial.zip
+          fi
+          unset access
+          result=$("${remote[@]}" "studio-v1 blog $operation $GITHUB_RUN_NUMBER $base $PARENT $GITHUB_SHA" < "$packet")
+          if [[ "$MODE" == verify ]]; then
+            [[ "$result" == "VERIFIED $base" && "$base" == 30441222c9f282603caf7eefb58a6d546e2beaac ]] || exit 1
+          elif [[ "$base" == 30441222c9f282603caf7eefb58a6d546e2beaac ]]; then
+            [[ "$result" == "DEPLOYED $GITHUB_SHA" ]] || exit 1
+          else
+            [[ "$result" == "DEPLOYED $GITHUB_SHA" || "$result" == "UNCHANGED $base" ]] || exit 1
+          fi
+          printf '%s\n' "$result" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$packet" == site.zip && "$result" == "DEPLOYED $GITHUB_SHA" ]]; then
+            echo "published=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Retain a snapshot only after a full production switch
+        if: success() && steps.send.outputs.published == github.sha
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: search-snapshot-${{ github.run_id }}-${{ github.run_attempt }}
+          path: snapshot.json
+          if-no-files-found: error
+          retention-days: 90

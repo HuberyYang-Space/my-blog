@@ -64,7 +64,7 @@ IndexNow 是网站通知搜索引擎的网址变更协议。网站把新增、�
 - [`BaseLayout.vue`](../app/components/BaseLayout.vue) 接收文章修改日期，输出 `article:modified_time`；日期使用 `updatedDate ?? date`，不使用构建时间冒充内容更新。
 - 已安装 sitemap 模块可从文章发布日期和修改日期 meta 提取 `lastmod`，继续输出单个平面 `urlset`。
 - 验证标签按提供的值构建进首页 head，未配置时不输出空标签。文件验证材料放在 `public/` 并长期随站点发布。
-- IndexNow 启用时，在产物根目录写入与 Key 同名、内容一致的 UTF-8 文本文件；Key 不是页面 URL，不进入 sitemap 或提交清单。
+- IndexNow 的公开验证文件由服务器保留在站点根目录。构建包不携带该文件，接收端逐版核验并沿用；Key 不是页面 URL，不进入 sitemap 或提交清单。
 - 当前公开 URL 与内容指纹保存在 `.output/search/`，位于公开目录之外。只有 sitemap 中实际生成且 canonical 一致的 HTML 页面可进入清单。
 
 ## 内容指纹与提交状态
@@ -85,9 +85,11 @@ IndexNow 是网站通知搜索引擎的网址变更协议。网站把新增、�
 
 ## CI 与手动操作
 
-现有发布任务完成上传与远端替换后，才运行搜索提交任务。构建失败、部署失败时不通知搜索引擎。
+[工作流](../.github/workflows/deploy.yml)只在 `main` 的站点变更通过检查后自动部署。搜索通知沿用每日百度补推和手动操作。推送、拉取请求和发布均不会直接发送搜索通知。
 
-部署完成后上传当前发布快照，供正常增量通知和手动重试读取。手动模式读取最近一次成功部署的快照，不把当前分支尚未部署的构建当线上内容。
+首次接入时用原站整树摘要验证，只在首页加入部署标识。Nuxt 重建的资源名会变化，因此首次切换保留原资源和搜索快照。IndexNow 公开验证文件由服务器原样保留，构建包不能覆盖。
+
+后续内容发布使用完整构建。站点切换成功后工作流才上传新搜索快照。发送通知前，[核对脚本](../.github/scripts/check-search-base.py)检查线上首页摘要及快照对应的发布结果，再[核对网站地图与逐页正文指纹](../.github/scripts/check-search-pages.mjs)。旧快照只适用于接入前和首次标识版。回退或快照上传中断后若版本不符，暂停发送，待版本核对一致再重试。
 
 发布、手动操作和每日补推共用串行队列，避免定时任务替换排队中的发布。通知失败不会回滚网站。单个平台恢复状态过期、损坏或下载失败时，该平台报告失败，健康平台继续。不回退旧状态或自动重建基线。
 
@@ -95,7 +97,7 @@ IndexNow 是网站通知搜索引擎的网址变更协议。网站把新增、�
 
 2026-12-21 的[诊断运行](https://github.com/HuberyYang-Space/my-blog/actions/runs/50710639979/job/156480987296)一次提交了 47 条，百度返回 HTTP 400 和 `over quota`。此前所有未确认项都会随下次发布整批重试，积压一旦大于每日额度就难以恢复。
 
-- 部署后、手动 `submit-search` 和每日补推共用同一队列。新文章排在更新文章前，之后依次是首页、标签页和其他页面。未接收过的文章中，本次新增的优先，其余按首次入队时间倒序。待提交项只保留最新公开版本。
+- 手动 `submit-search` 和每日补推共用同一队列。新文章排在更新文章前，之后依次是首页、标签页和其他页面。未接收过的文章中，本次新增的优先，其余按首次入队时间倒序。待提交项只保留最新公开版本。
 - 每轮先用队列中的一个真实网址探测，收到成功响应后按 `remain` 继续，每批最多 2,000 条，不假定每日限额。仅对可确认的接收项推进基线。每批写入结果，任务结束时上传状态，保留未确认项。参见[百度普通收录手册](https://ziyuan.baidu.com/college/courseinfo?id=267&page=2)。
 - 余额为零或明确收到 HTTP 400、业务码 400 和 `over quota` 时，状态中的 `exhaustedOn` 记录北京时间日期。当日新增链接只入队，次日首次运行重新探测。旧状态无需迁移。额度不足时不要用初始化、全量补推或重复触发来清空队列。
 - 每天北京时间 13:17（UTC 05:17）由 GitHub Actions 触发，实际开始时间取决于排队情况。仅当百度已启用时执行，读取最近一次部署快照和百度状态，空队列不调用接口。定时运行只能提供后续百度状态，不能替代部署快照或 IndexNow 状态。
@@ -130,9 +132,9 @@ IndexNow 是网站通知搜索引擎的网址变更协议。网站把新增、�
 
 1. 先将代码按正常流程发布到 `main`，完成一次 Deploy；平台开关保持关闭。当前固定 sitemap 为 `https://blog.huberyyang.site/sitemap.xml`。仅切换访问域名不会更新产物中的 canonical、sitemap、RSS 与 OG 地址，必须重新构建并部署。
 2. 在 Google Search Console 添加域名属性并完成 DNS 验证；已验证的 `huberyyang.site` 网域资源覆盖 `blog.huberyyang.site`，保留原 DNS 验证记录即可。确认部署后的 sitemap 内容使用新域名，再提交上述完整地址。百度添加与 [`SITE.url`](../app/config.ts) 一致的站点，选择 HTML 标签或文件验证；Bing 可导入 Google 站点或独立验证。HTML 验证值写入上表的变量，验证文件放 [`public/`](../public/)；重新部署后在平台点验证。
-3. 百度获得普通收录接口后，将完整地址存为 Secret，核对 `site` 含完整 origin；只接受官方普通 `/urls` 接口的 `site` / `token` 参数。若后台仅提供 HTTP，需自行决定是否设置 `BAIDU_ALLOW_HTTP=true`。IndexNow 自行生成 8–128 位字母、数字或连字符 Key，存 Secret 并启用对应开关；重新部署生成公开 Key 文件。
-4. 首次启用后的部署可能因缺少基线使 search job 失败，已成功部署的网站不受影响。在 Actions → Deploy → Run workflow，选择 **main**、`initialize-search` 和平台，显式建立当前已部署页面的基线；此操作不会提交历史页面。两个平台可分开启用／初始化。
-5. 后续 push 到 main 自动比较各自基线，仅通知新增、更新和移除。失败或 202 后选 `submit-search` 与对应平台重试。百度需要补推历史页面时，选择 `backfill-baidu`、`baidu`；Google 的少量重要页面在 Search Console 使用 URL 检查。
+3. 百度获得普通收录接口后，将完整地址存为 Secret，核对 `site` 含完整 origin；只接受官方普通 `/urls` 接口的 `site` / `token` 参数。若后台仅提供 HTTP，需自行决定是否设置 `BAIDU_ALLOW_HTTP=true`。本站沿用现有 IndexNow 公开验证文件。更换时须单独核对服务器验证文件与仓库 Secret，再启用对应开关。重新部署不会生成或覆盖该文件。
+4. 首次启用后若缺少基线，定时和手动通知会暂停。在 Actions → Studio blog → Run workflow，选择 **main**、`initialize-search` 和平台，显式建立当前已部署页面的基线；此操作不会提交历史页面。两个平台可分开启用／初始化。
+5. 后续定时或手动提交时比较各自基线，仅通知新增、更新和移除。失败或 202 后选 `submit-search` 与对应平台重试。百度需要补推历史页面时，选择 `backfill-baidu`、`baidu`；Google 的少量重要页面在 Search Console 使用 URL 检查。
 
 | operation | 行为 |
 | :--- | :--- |
